@@ -3,8 +3,10 @@ import {createRoot} from 'react-dom/client';
 import {CONFIG,blankSavedDraft,activeDraft,updateDraft,updateRanks,defaultCrop,demoDraft,emptyRank,postText,tags,shareUrl,roleLabel,type Draft,type Rank,type Theme,type Crop} from './config';
 import {loadDraft,saveDraft,resizeImage} from './storage';
 import {renderAward} from './render';
+import {MAX_NICKNAME,limitNickname} from './profileLayout';
 import {AvatarEditor} from './AvatarEditor';
 import {SaveImage} from './SaveImage';
+import {DesignReview} from './DesignReview';
 import {hasMemberAccess,rememberMemberAccess,checkMemberPassphrase} from './member';
 import './style.css';
 
@@ -26,7 +28,7 @@ function App(){
  const [saved,setSaved]=useState(blankSavedDraft);
  const d=useMemo(()=>activeDraft(saved),[saved]);
  const [loaded,setLoaded]=useState(false);
- const [sample,setSample]=useState(true);
+ const [sample,setSample]=useState(import.meta.env.DEV);
  const [avatarEdit,setAvatarEdit]=useState<{src:string;initial:Crop}|null>(null);
  const [saveStatus,setSaveStatus]=useState('読み込み中');
  const [notice,setNotice]=useState('');
@@ -48,6 +50,7 @@ function App(){
  const holdOrigin=useRef<{x:number;y:number}|null>(null);
  const previewRef=useRef<HTMLCanvasElement>(null);
  const fileTask=useRef(false);
+ const composingName=useRef(false);
  const patch=(v:Partial<Draft>)=>{setSample(false);setSaved(old=>updateDraft(old,v))};
  const rankPatch=(i:number,v:Partial<Rank>)=>{setSample(false);setSaved(old=>updateRanks(old,old.theme,rs=>rs.map((r,j)=>i===j?{...r,...v}:r)))};
  const notify=(s:string)=>setNotice(s);
@@ -121,13 +124,13 @@ function App(){
  return <>
   <header className="topbar"><div className="top-inner"><div className="brand"><span className="brand-name">激辛アワード <b>{CONFIG.year}</b><small>SPICY FOOD AWARDS</small></span></div><div className="header-right"><span className={'save-state '+(saveStatus==='保存済み'?'saved':'')}><i/>{saveStatus}</span>{memberUnlocked&&<button className="mode-switch" onClick={()=>mode(!d.member)}>{d.member?'部員モード':'通常モード'} <span>↔</span></button>}</div></div></header>
   <main className="layout">
-   <section className="intro"><div><div className="eyebrow">{CONFIG.year} ANNUAL AWARDS</div><h1>今年の辛さを、<span>一枚に。</span></h1><p>お気に入りの辛いものTOP3をまとめて、みんなにシェアしよう。</p></div><button className="subtle" disabled={!loaded||busy} onClick={applyDemo}>サンプルを入力</button></section>
+   <section className="intro"><div><h1>今年の辛さを、<span>一枚に。</span></h1><p>{CONFIG.themeDescriptions[d.theme]}</p></div>{import.meta.env.DEV&&<button className="subtle" disabled={!loaded||busy} onClick={applyDemo}>サンプルを入力</button>}</section>
    <div className="workbench">
     <div className="editor">
-     <section className="panel"><h2><span className="section-index">01</span> 部門を選ぶ</h2><div className="theme-picker">{(['recommend','spicy'] as Theme[]).map(t=><button key={t} className={'theme-choice '+(d.theme===t?'selected':'')} disabled={!loaded} onClick={()=>switchTheme(t)}><span>{t==='recommend'?'👍':'🔥'}</span><strong>{t==='recommend'?'オススメの辛いもの':'激辛'}</strong><small>TOP 3</small></button>)}</div></section>
+     <section className="panel"><h2><span className="section-index">01</span> 部門を選ぶ</h2><div className="theme-picker">{(['recommend','spicy'] as Theme[]).map(t=><button key={t} className={'theme-choice '+(d.theme===t?'selected':'')} disabled={!loaded} onClick={()=>switchTheme(t)}><span>{t==='recommend'?'👍':'🔥'}</span><strong>{CONFIG.themeNames[t]}</strong><small>TOP 3</small></button>)}</div></section>
      <section className="panel"><h2><span className="section-index">02</span> あなたの情報 <small>任意</small></h2>
       <div className="profile"><div className="avatar">{d.avatar?<img src={d.avatar} alt="プロフィール画像"/>:<span>＋</span>}<label className="avatar-label" title="プロフィール画像を登録"><input type="file" accept="image/*" disabled={busy||!loaded} aria-label="プロフィール画像を登録" onChange={e=>{upload(e.currentTarget.files);e.currentTarget.value=''}}/></label></div>
-       <div className="profile-fields"><Field label="ニックネーム" hint="最大24文字"><input maxLength={24} placeholder="例：激辛好き" value={d.name} onChange={e=>patch({name:e.target.value})}/></Field><div className="avatar-options"><label className="check"><input type="checkbox" checked={d.showAvatar} onChange={e=>patch({showAvatar:e.target.checked})}/>アイコンを表示</label>{d.avatar&&<><button className="text-btn" disabled={busy} onClick={()=>setAvatarEdit({src:d.avatarSource||d.avatar,initial:d.avatarCrop})}>位置調整</button><button className="text-btn" disabled={busy} onClick={()=>patch({avatar:'',avatarSource:'',avatarCrop:defaultCrop()})}>削除</button></>}</div></div></div>
+       <div className="profile-fields"><Field label="ニックネーム" hint={`最大${MAX_NICKNAME}文字`}><input placeholder="例：激辛好き" value={d.name} onCompositionStart={()=>{composingName.current=true}} onCompositionEnd={e=>{composingName.current=false;patch({name:limitNickname(e.currentTarget.value)})}} onChange={e=>patch({name:composingName.current?e.target.value:limitNickname(e.target.value)})}/></Field><div className="avatar-options"><label className="check"><input type="checkbox" checked={d.showAvatar} onChange={e=>patch({showAvatar:e.target.checked})}/>アイコンを表示</label>{d.avatar&&<><button className="text-btn" disabled={busy} onClick={()=>setAvatarEdit({src:d.avatarSource||d.avatar,initial:d.avatarCrop})}>位置調整</button><button className="text-btn" disabled={busy} onClick={()=>patch({avatar:'',avatarSource:'',avatarCrop:defaultCrop()})}>削除</button></>}</div></div></div>
       {d.member&&<Field label="役職"><select value={d.role} onChange={e=>patch({role:e.target.value})}>{CONFIG.roles.map(r=><option key={r.name} value={r.name}>{roleLabel(r.name)}</option>)}</select></Field>}
       <Field label="今年のひとこと" hint={d.comment.length+' / 200'}><textarea rows={3} maxLength={200} placeholder="今年食べた辛いものの思い出など…" value={d.comment} onChange={e=>patch({comment:e.target.value})}/></Field>
      </section>
@@ -154,7 +157,7 @@ function App(){
     onKeyDown={e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();beginHold();}}}
     onKeyUp={e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();cancelHold();}}} onBlur={cancelHold}
     ><img src={CONFIG.logoUrl} alt="" draggable={false}/><span className="hold-progress" aria-hidden="true"/></button>
-   <span>© {CONFIG.year} · Prototype v{CONFIG.version}</span>
+   <span>© {CONFIG.year} · v{CONFIG.version}</span>
   </footer>
   {saveImage&&<SaveImage blob={saveImage.blob} filename={saveImage.filename} onClose={()=>setSaveImage(null)}/>}
   {avatarEdit&&<AvatarEditor src={avatarEdit.src} initial={avatarEdit.initial} onCancel={()=>setAvatarEdit(null)} onApply={(avatar,avatarCrop)=>{patch({avatar,avatarSource:avatarEdit.src,avatarCrop});setAvatarEdit(null);notify('プロフィール画像を設定しました。');}}/>}
@@ -173,4 +176,4 @@ function App(){
   </dialog>
  </>;
 }
-createRoot(document.getElementById('root')!).render(<App/>);
+createRoot(document.getElementById('root')!).render(new URLSearchParams(location.search).has('design-review')?<DesignReview/>:<App/>);
