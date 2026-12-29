@@ -8,6 +8,7 @@ import {AvatarEditor} from './AvatarEditor';
 import {SaveImage} from './SaveImage';
 import {DesignReview} from './DesignReview';
 import {hasMemberAccess,rememberMemberAccess,checkMemberPassphrase} from './member';
+import {memberEntryAction} from './memberEntry';
 import './style.css';
 
 document.title=CONFIG.title+' '+CONFIG.year;
@@ -46,6 +47,7 @@ function App(){
  const [showPass,setShowPass]=useState(true);
  const [checkingPass,setCheckingPass]=useState(false);
  const dialogRef=useRef<HTMLDialogElement>(null);
+ const memberEntryHandled=useRef(false);
  const holdTimer=useRef<number|null>(null);
  const holdOrigin=useRef<{x:number;y:number}|null>(null);
  const previewRef=useRef<HTMLCanvasElement>(null);
@@ -65,6 +67,20 @@ function App(){
   setDownloadAsset({blob:png,url});
   return()=>{window.setTimeout(()=>URL.revokeObjectURL(url),60000)};
  },[png]);
+ // Use the same existing dialog for the member link and the logo long press.
+ const openMemberDialog=React.useCallback(()=>{
+  const dialog=dialogRef.current;
+  if(!dialog||dialog.open)return;
+  setPassphrase('');setPassError('');setPassSuccess('');setShowPass(true);dialog.showModal();
+ },[]);
+ // Wait for the saved draft to load so its previous mode cannot overwrite the URL request.
+ useEffect(()=>{
+  if(!loaded||memberEntryHandled.current)return;
+  memberEntryHandled.current=true;
+  const action=memberEntryAction(location.search,memberUnlocked);
+  if(action==='activate'){setSample(false);setSaved(old=>({...old,member:true}));}
+  else if(action==='prompt'){setSample(false);openMemberDialog();}
+ },[loaded,memberUnlocked,openMemberDialog]);
  const cancelHold=()=>{if(holdTimer.current!==null){window.clearTimeout(holdTimer.current);holdTimer.current=null;}holdOrigin.current=null;setHolding(false)};
  const beginHold=()=>{
   if(!loaded||holdTimer.current!==null)return;
@@ -72,7 +88,7 @@ function App(){
   holdTimer.current=window.setTimeout(()=>{
    holdTimer.current=null;holdOrigin.current=null;setHolding(false);
    if(memberUnlocked){mode(!d.member);return;}
-   setPassphrase('');setPassError('');setPassSuccess('');setShowPass(true);dialogRef.current?.showModal();
+   openMemberDialog();
   },CONFIG.memberHoldMs);
  };
  const submitPassphrase=async()=>{
@@ -161,7 +177,7 @@ function App(){
   </footer>
   {saveImage&&<SaveImage blob={saveImage.blob} filename={saveImage.filename} onClose={()=>setSaveImage(null)}/>}
   {avatarEdit&&<AvatarEditor src={avatarEdit.src} initial={avatarEdit.initial} onCancel={()=>setAvatarEdit(null)} onApply={(avatar,avatarCrop)=>{patch({avatar,avatarSource:avatarEdit.src,avatarCrop});setAvatarEdit(null);notify('プロフィール画像を設定しました。');}}/>}
-  <dialog ref={dialogRef} className="member-dialog" onClose={()=>{setPassphrase('');setPassError('');setPassSuccess('')}} onCancel={()=>{setPassphrase('');setPassError('');setPassSuccess('')}}>
+  <dialog ref={dialogRef} className="member-dialog" onClose={()=>{setPassphrase('');setPassError('');setPassSuccess('')}} onCancel={e=>{if(checkingPass){e.preventDefault();return;}setPassphrase('');setPassError('');setPassSuccess('')}}>
    <div className="member-form">
     <img className="dialog-logo" src={CONFIG.logoUrl} alt={CONFIG.organizer}/>
     <h2>部員モード</h2>

@@ -22,7 +22,7 @@ export const CONFIG = {
   logoUrl: clubLogo,
   awardBackgroundUrl: awardBackground,
   emblemCrop: { x: 0, y: 0, width: 440, height: 457 },
-  version: '1.0.0',
+  version: '1.0.1',
   memberHoldMs: 1000,
   // 共有用の合言葉は平文で保存しない。これは認証ではなく表示モードの解放用。
   memberPassphraseHash: 'b373ed71c70a98024ede8af3958e84222518f3a7f6518c699715c21fc8377c72',
